@@ -1,0 +1,39 @@
+# build
+target/
+*.class
+*.jar
+
+# IDE
+.idea/
+*.iml
+
+# logs
+*.log
+
+# large / runtime data (do not commit)
+eval-data/
+print-tmp/
+output/
+preview/
+fig8-panels/
+src/main/resources/model/
+src/main/resources/sql/*.sql
+src/main/resources/testFile/
+
+# local secrets (never commit)
+src/main/resources/application.yml
+src/main/resources/application-local.yml
+.env
+
+# personal docs / reports / interview material (keep README only)
+/*.html
+/*.pdf
+/*.md
+!/README.md
+/*.txt
+/*.log
+*.bak-*
+dump.rdb
+
+# technical docs (keep code repo clean)
+/文档解析与图片处理/
