@@ -1,0 +1,477 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>RAG 数据</title>
+    <link rel="stylesheet" href="/common.css">
+    <style>
+        .rag-grid { display: grid; grid-template-columns: 380px 1fr; gap: 20px; align-items: start; }
+        @media (max-width: 1100px) { .rag-grid { grid-template-columns: 1fr; } }
+
+        .file-drop {
+            position: relative; border: 1.5px dashed var(--ke-border-strong);
+            border-radius: var(--ke-radius); padding: 26px 16px; text-align: center;
+            cursor: pointer; background: var(--ke-surface);
+        }
+        .file-drop:hover, .file-drop.is-dragover { border-color: var(--ke-primary); background: var(--ke-primary-soft); }
+        .file-drop input[type="file"] { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
+        .file-drop-icon { color: var(--ke-primary); font-size: 26px; font-weight: 700; }
+        .file-drop-text { color: var(--ke-text-secondary); font-size: var(--ke-font-base); margin-top: 6px; }
+        .file-drop-name { margin-top: 8px; color: var(--ke-primary); font-weight: 550; word-break: break-all; font-size: 13px; }
+
+        .progress-container { display: none; margin-top: 12px; }
+        .progress-bar { width: 100%; height: 8px; background: var(--ke-border); border-radius: 4px; overflow: hidden; }
+        .progress-fill { height: 100%; width: 0%; background: var(--ke-primary); transition: width .3s; }
+        .progress-text { text-align: center; margin-top: 6px; color: var(--ke-text-secondary); font-size: var(--ke-font-sm); }
+
+        .split-settings { display: flex; gap: 10px; flex-wrap: wrap; align-items: flex-end; }
+        .split-settings .form-group { margin-bottom: 0; }
+        .split-settings label { font-size: var(--ke-font-sm); }
+        .split-settings input, .split-settings select { height: var(--ke-control-h); }
+
+        .search-hit {
+            border: 1px solid var(--ke-border); border-radius: var(--ke-radius-sm);
+            padding: 12px 14px; margin-top: 10px; background: var(--ke-surface);
+        }
+        .search-hit-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-bottom: 6px; }
+        .search-hit-score { font-family: var(--ke-mono); font-weight: 700; color: var(--ke-primary); }
+        .search-hit-meta { color: var(--ke-text-muted); font-size: var(--ke-font-sm); }
+        .search-hit-text { color: var(--ke-text); font-size: var(--ke-font-base); line-height: 1.65; white-space: pre-wrap; word-break: break-all; }
+        .search-empty { color: var(--ke-text-muted); padding: 14px 0; text-align: center; }
+        .result { margin-top: 12px; padding: 10px 12px; border-radius: var(--ke-radius-sm); display: none; font-size: var(--ke-font-base); }
+        .result.success { display: block; background: var(--ke-success-soft); color: var(--ke-success); }
+        .result.error { display: block; background: var(--ke-danger-soft); color: var(--ke-danger); }
+    </style>
+</head>
+<body>
+<div class="app-page">
+    <header class="app-nav">
+        <div class="app-brand">
+            <span class="brand-mark">KE</span>
+            <h1>RAG 数据</h1>
+        </div>
+        <nav class="app-nav-links" aria-label="页面导航">
+            <a href="/upload.html" class="nav-link">上传文档</a>
+            <a href="/document.html" class="nav-link">文档管理</a>
+            <a href="/chat.html" class="nav-link">AI 对话</a>
+            <a href="/rag.html" class="nav-link is-active">RAG 数据</a>
+        </nav>
+    </header>
+
+    <main class="app-main">
+        <div class="rag-grid">
+            <section class="panel">
+                <h2 class="panel-title">上传文档</h2>
+                <form id="uploadForm">
+                    <div class="form-group">
+                        <label>选择文件 *</label>
+                        <div class="file-drop" id="fileWrapper">
+                            <input type="file" id="file" required>
+                            <div class="file-drop-icon">+</div>
+                            <div class="file-drop-text">点击或拖拽文件到此处</div>
+                            <div class="file-drop-name" id="fileName"></div>
+                        </div>
+                    </div>
+                    <div class="form-group">
+                        <label for="title">文档标题 *</label>
+                        <input type="text" id="title" placeholder="请输入文档标题" required>
+                    </div>
+                    <div class="form-group">
+                        <label for="description">文档描述 *</label>
+                        <input type="text" id="description" placeholder="请输入文档描述" required>
+                    </div>
+                    <div class="form-group">
+                        <label for="version">版本号</label>
+                        <input type="text" id="version" value="1.0.0">
+                    </div>
+                    <button type="submit" class="btn btn-primary btn-block" id="uploadBtn">开始上传</button>
+                </form>
+                <div class="progress-container" id="progressContainer">
+                    <div class="progress-bar"><div class="progress-fill" id="progressFill"></div></div>
+                    <div class="progress-text" id="progressText">0%</div>
+                </div>
+                <div class="result" id="uploadResult"></div>
+            </section>
+
+            <section class="panel">
+                <h2 class="panel-title">文档列表</h2>
+                <div class="filter-bar">
+                    <div class="filter-item">
+                        <label>标题</label>
+                        <input type="text" id="filterTitle" placeholder="模糊搜索">
+                    </div>
+                    <div class="filter-item">
+                        <label>状态</label>
+                        <select id="filterStatus">
+                            <option value="">全部</option>
+                            <option value="UPLOADED">待转换</option>
+                            <option value="CONVERTING">转换中</option>
+                            <option value="CONVERTED">待切分</option>
+                            <option value="CHUNKED">待向量化</option>
+                            <option value="VECTOR_STORED">已入库</option>
+                        </select>
+                    </div>
+                    <button class="btn btn-secondary btn-sm" onclick="loadDocs(1)">查询</button>
+                    <button class="btn btn-ghost btn-sm" onclick="loadDocs(currentPage)">刷新</button>
+                    <button class="btn btn-danger btn-sm" onclick="doBatchDelete()">批量删除</button>
+                </div>
+
+                <div class="split-settings" style="margin:12px 0;">
+                    <div class="form-group">
+                        <label>切片方式</label>
+                        <select id="splitType">
+                            <option value="TITLE" selected>按标题 (TITLE)</option>
+                            <option value="SMART">智能 (SMART)</option>
+                            <option value="LENGTH">按长度 (LENGTH)</option>
+                            <option value="SEPARATOR">按分隔符 (SEPARATOR)</option>
+                            <option value="REGEX">按正则 (REGEX)</option>
+                        </select>
+                    </div>
+                    <div class="form-group">
+                        <label>块大小</label>
+                        <input type="number" id="chunkSize" value="800" min="1" style="width:90px;">
+                    </div>
+                    <div class="form-group">
+                        <label>重叠</label>
+                        <input type="number" id="overlap" value="100" min="0" style="width:80px;">
+                    </div>
+                    <div class="form-group">
+                        <label>标题级数</label>
+                        <input type="number" id="titleLevel" value="2" min="1" max="6" style="width:80px;">
+                    </div>
+                </div>
+
+                <div class="table-wrap">
+                    <table>
+                        <thead>
+                        <tr>
+                            <th style="width:36px;"><input type="checkbox" id="selectAll" onclick="toggleSelectAll()"></th>
+                            <th>ID</th>
+                            <th>文档标题</th>
+                            <th>状态</th>
+                            <th>当前版本</th>
+                            <th>创建时间</th>
+                            <th style="width:190px;">操作</th>
+                        </tr>
+                        </thead>
+                        <tbody id="docTableBody">
+                        <tr><td colspan="7"><div class="empty-state">加载中...</div></td></tr>
+                        </tbody>
+                    </table>
+                </div>
+
+                <div class="pagination">
+                    <button onclick="changePage(currentPage-1)" id="prevBtn">上一页</button>
+                    <span class="page-info" id="pageInfo">1 / 1</span>
+                    <button onclick="changePage(currentPage+1)" id="nextBtn">下一页</button>
+                </div>
+            </section>
+        </div>
+
+        <section class="panel section-gap">
+            <h2 class="panel-title">检索测试</h2>
+            <div class="filter-bar">
+                <div class="filter-item" style="flex:1;">
+                    <label>查询内容</label>
+                    <input type="text" id="searchQuery" placeholder="输入查询内容进行向量相似度检索..." style="width:100%;">
+                </div>
+                <div class="filter-item">
+                    <label>Top-K</label>
+                    <input type="number" id="searchTopK" value="5" min="1" max="20" style="width:80px;">
+                </div>
+                <button class="btn btn-primary btn-sm" onclick="doSearch()" id="searchBtn">检索</button>
+            </div>
+            <div id="searchResults"><div class="search-empty">输入内容后点击「检索」，可查看 ES 向量库中的相似片段与分数</div></div>
+        </section>
+    </main>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+    let currentPage = 1, pageSize = 10, totalPages = 1;
+
+    const STATUS_LABEL = {
+        UPLOADED: '待转换', CONVERTING: '转换中', CONVERTED: '待切分',
+        CHUNKED: '待向量化', VECTOR_STORED: '已入库'
+    };
+
+    function showToast(msg, type = 'success') {
+        const t = document.getElementById('toast');
+        t.textContent = msg;
+        t.className = 'toast ' + type + ' show';
+        setTimeout(() => t.className = 'toast', 2500);
+    }
+
+    function formatTime(v) {
+        if (!v) return '-';
+        const d = new Date(v);
+        if (isNaN(d)) return v;
+        const p = n => String(n).padStart(2, '0');
+        return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`;
+    }
+
+    function esc(s) {
+        return String(s == null ? '' : s).replace(/[&<>"']/g, c => ({
+            '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+        })[c]);
+    }
+
+    function statusTag(status) {
+        const s = (status || 'INIT').toUpperCase();
+        return `<span class="tag tag-${s.toLowerCase()}">${STATUS_LABEL[s] || s}</span>`;
+    }
+
+    async function loadDocs(page) {
+        const params = new URLSearchParams();
+        params.append('current', page || 1);
+        params.append('size', pageSize);
+        const title = document.getElementById('filterTitle').value.trim();
+        const status = document.getElementById('filterStatus').value;
+        if (title) params.append('docTitle', title);
+        if (status) params.append('status', status);
+
+        const tbody = document.getElementById('docTableBody');
+        try {
+            const res = await fetch('/api/document/page?' + params);
+            if (!res.ok) throw new Error('HTTP ' + res.status);
+            const data = await res.json();
+            currentPage = data.current || 1;
+            totalPages = data.pages || 1;
+            renderTable(data.records || []);
+            document.getElementById('pageInfo').textContent = currentPage + ' / ' + totalPages;
+            document.getElementById('prevBtn').disabled = currentPage <= 1;
+            document.getElementById('nextBtn').disabled = currentPage >= totalPages;
+        } catch (e) {
+            tbody.innerHTML = '<tr><td colspan="7"><div class="empty-state">加载失败：' + esc(e.message) + '</div></td></tr>';
+        }
+    }
+
+    function renderTable(rows) {
+        const tbody = document.getElementById('docTableBody');
+        document.getElementById('selectAll').checked = false;
+        if (!rows.length) {
+            tbody.innerHTML = '<tr><td colspan="7"><div class="empty-state">暂无文档，请先上传文件</div></td></tr>';
+            return;
+        }
+        tbody.innerHTML = rows.map(d => `
+            <tr>
+                <td><input type="checkbox" class="row-check" value="${d.docId}"></td>
+                <td>${d.docId}</td>
+                <td title="${esc(d.docTitle)}">${esc(d.docTitle)}</td>
+                <td id="status-${d.docId}">${statusTag(d.status)}</td>
+                <td>${d.currentVersionId || '-'}</td>
+                <td>${formatTime(d.createdAt)}</td>
+                <td>
+                    <button class="btn btn-primary btn-sm" onclick="doSplit(${d.docId})">切分 · 向量化</button>
+                    <button class="btn btn-danger btn-sm" onclick="doDelete(${d.docId})">删除</button>
+                </td>
+            </tr>`).join('');
+    }
+
+    function toggleSelectAll() {
+        const checked = document.getElementById('selectAll').checked;
+        document.querySelectorAll('.row-check').forEach(c => c.checked = checked);
+    }
+
+    function selectedIds() {
+        return Array.from(document.querySelectorAll('.row-check:checked')).map(c => c.value);
+    }
+
+    function changePage(p) {
+        if (p < 1 || p > totalPages) return;
+        loadDocs(p);
+    }
+
+    async function doDelete(id) {
+        if (!confirm('确定要删除此文档吗？将同时删除其分段与向量。')) return;
+        try {
+            const res = await fetch('/api/document/' + id, { method: 'DELETE' });
+            if (!res.ok) throw new Error('HTTP ' + res.status);
+            showToast('文档已删除');
+            loadDocs(currentPage);
+        } catch (e) {
+            showToast('删除失败：' + e.message, 'error');
+        }
+    }
+
+    async function doBatchDelete() {
+        const ids = selectedIds();
+        if (!ids.length) { showToast('请先勾选要删除的文档', 'warning'); return; }
+        if (!confirm(`确定要删除选中的 ${ids.length} 个文档吗？`)) return;
+        try {
+            const res = await fetch('/api/document/batch?ids=' + ids.join(','), { method: 'DELETE' });
+            if (!res.ok) throw new Error('HTTP ' + res.status);
+            showToast('批量删除完成');
+            loadDocs(currentPage);
+        } catch (e) {
+            showToast('批量删除失败：' + e.message, 'error');
+        }
+    }
+
+    async function doSplit(docId) {
+        const status = document.getElementById('status-' + docId);
+        try {
+            const res = await fetch('/api/document/' + docId);
+            const doc = await res.json();
+            if (!doc) { showToast('文档不存在', 'error'); return; }
+
+            if (doc.status === 'VECTOR_STORED') {
+                showToast('该文档已完成切分与向量化');
+                return;
+            }
+            if (doc.status === 'UPLOADED' || doc.status === 'CONVERTING') {
+                showToast('文档尚未转换完成，请稍后再试', 'warning');
+                return;
+            }
+
+            if (doc.status === 'CONVERTED') {
+                const params = new URLSearchParams();
+                params.append('splitType', document.getElementById('splitType').value);
+                params.append('chunkSize', document.getElementById('chunkSize').value || '800');
+                const overlap = document.getElementById('overlap').value;
+                const titleLevel = document.getElementById('titleLevel').value;
+                if (overlap) params.append('overlap', overlap);
+                if (titleLevel) params.append('titleLevel', titleLevel);
+                const splitRes = await fetch(`/api/document/split/${docId}?` + params, { method: 'POST' });
+                if (!splitRes.ok) throw new Error('HTTP ' + splitRes.status);
+                showToast('切分完成，正在向量化...');
+            } else if (doc.status === 'CHUNKED') {
+                const embedRes = await fetch('/api/document/embed/' + docId, { method: 'POST' });
+                if (!embedRes.ok) throw new Error('HTTP ' + embedRes.status);
+                showToast('向量化中...');
+            }
+            status.innerHTML = statusTag('CONVERTING');
+            pollStatus(docId, 0);
+        } catch (e) {
+            showToast('操作失败：' + e.message, 'error');
+        }
+    }
+
+    async function pollStatus(docId, tries) {
+        if (tries > 90) { showToast('等待超时，请刷新查看状态', 'warning'); return; }
+        try {
+            const res = await fetch('/api/document/' + docId);
+            const doc = await res.json();
+            document.getElementById('status-' + docId).innerHTML = statusTag(doc.status);
+            if (doc.status === 'VECTOR_STORED') {
+                showToast('文档已入库 (VECTOR_STORED)');
+                return;
+            }
+        } catch (e) { /* 轮询失败不打断 */ }
+        setTimeout(() => pollStatus(docId, tries + 1), 2000);
+    }
+
+    document.getElementById('fileWrapper').addEventListener('dragover', e => {
+        e.preventDefault();
+        e.currentTarget.classList.add('is-dragover');
+    });
+    document.getElementById('fileWrapper').addEventListener('dragleave', e => e.currentTarget.classList.remove('is-dragover'));
+    document.getElementById('fileWrapper').addEventListener('drop', e => {
+        e.preventDefault();
+        e.currentTarget.classList.remove('is-dragover');
+        document.getElementById('file').files = e.dataTransfer.files;
+        document.getElementById('fileName').textContent = e.dataTransfer.files[0] ? e.dataTransfer.files[0].name : '';
+    });
+    document.getElementById('file').addEventListener('change', e => {
+        document.getElementById('fileName').textContent = e.target.files[0] ? e.target.files[0].name : '';
+    });
+
+    document.getElementById('uploadForm').addEventListener('submit', e => {
+        e.preventDefault();
+        const file = document.getElementById('file').files[0];
+        if (!file) { showToast('请选择文件', 'warning'); return; }
+        const fd = new FormData();
+        fd.append('file', file);
+        fd.append('title', document.getElementById('title').value.trim());
+        fd.append('description', document.getElementById('description').value.trim());
+        fd.append('version', document.getElementById('version').value.trim() || '1.0.0');
+
+        const progressContainer = document.getElementById('progressContainer');
+        const progressFill = document.getElementById('progressFill');
+        const progressText = document.getElementById('progressText');
+        const result = document.getElementById('uploadResult');
+        progressContainer.style.display = 'block';
+        result.className = 'result';
+        progressFill.style.width = '0%';
+        progressText.textContent = '0%';
+
+        const xhr = new XMLHttpRequest();
+        xhr.open('POST', '/api/document/upload');
+        xhr.upload.onprogress = ev => {
+            if (ev.total) {
+                const pct = Math.round(ev.loaded / ev.total * 99);
+                progressFill.style.width = pct + '%';
+                progressText.textContent = pct + '%';
+            }
+        };
+        xhr.onload = () => {
+            progressFill.style.width = '100%';
+            progressText.textContent = '100%';
+            if (xhr.status >= 200 && xhr.status < 300) {
+                result.className = 'result success';
+                result.textContent = '上传成功，可在文档列表中切分并向量化';
+                document.getElementById('uploadForm').reset();
+                document.getElementById('fileName').textContent = '';
+                loadDocs(1);
+            } else {
+                result.className = 'result error';
+                result.textContent = '上传失败：' + (xhr.responseText || ('HTTP ' + xhr.status));
+            }
+            setTimeout(() => { progressContainer.style.display = 'none'; }, 1200);
+        };
+        xhr.onerror = () => {
+            progressContainer.style.display = 'none';
+            result.className = 'result error';
+            result.textContent = '上传失败：网络错误';
+        };
+        xhr.send(fd);
+    });
+
+    async function doSearch() {
+        const query = document.getElementById('searchQuery').value.trim();
+        if (!query) { showToast('请输入查询内容', 'warning'); return; }
+        const topK = parseInt(document.getElementById('searchTopK').value || '5', 10);
+        const btn = document.getElementById('searchBtn');
+        const box = document.getElementById('searchResults');
+        btn.disabled = true;
+        box.innerHTML = '<div class="search-empty">检索中...</div>';
+        try {
+            const res = await fetch('/api/rag/search', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ query: query, topK: topK })
+            });
+            const data = await res.json();
+            if (!data.success) throw new Error(data.message || '检索失败');
+            const payload = data.data || {};
+            const results = payload.results || [];
+            if (!results.length) {
+                box.innerHTML = '<div class="search-empty">未检索到结果</div>';
+                return;
+            }
+            box.innerHTML = `<div class="search-hit-meta" style="margin-top:8px;">共 ${results.length} 条 · 耗时 ${payload.latencyMs} ms</div>` +
+                results.map(r => `
+                    <div class="search-hit">
+                        <div class="search-hit-head">
+                            <span class="search-hit-score">score ${Number(r.score).toFixed(4)}</span>
+                            <span class="search-hit-meta">文档：${esc(r.fileName)} · docId=${esc(r.docId)} · chunkId=${esc(r.chunkId)}</span>
+                        </div>
+                        <div class="search-hit-text">${esc(r.text)}</div>
+                    </div>`).join('');
+        } catch (e) {
+            box.innerHTML = '<div class="search-empty">检索失败：' + esc(e.message) + '</div>';
+        } finally {
+            btn.disabled = false;
+        }
+    }
+
+    document.getElementById('searchQuery').addEventListener('keydown', e => {
+        if (e.key === 'Enter') doSearch();
+    });
+
+    loadDocs(1);
+</script>
+</body>
+</html>
