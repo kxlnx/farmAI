@@ -37,3 +37,7 @@ dump.rdb
 
 # technical docs (keep code repo clean)
 /文档解析与图片处理/
+
+# python caches
+__pycache__/
+*.pyc

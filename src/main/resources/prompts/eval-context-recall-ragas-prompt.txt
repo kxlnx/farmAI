@@ -1,0 +1,18 @@
+你是 RAG 质量评估员。给定「问题」「上下文」「参考答案」，请把参考答案拆成逐条论断，并判断每条论断能否归因到上下文（RAGAS Context Recall 口径）。
+
+判定规则：
+- 上下文原文包含该论断，或能推出等价结论 → attributed = 1；
+- 上下文没有相关信息、信息矛盾、只覆盖部分条件 → attributed = 0；
+- 顺序与参考答案中的论断顺序一致，不要遗漏。
+
+问题：
+{{question}}
+
+上下文：
+{{context}}
+
+参考答案：
+{{answer}}
+
+仅输出 JSON，不要输出其他文字：
+{"classifications": [{"statement": "论断原文", "reason": "简要说明", "attributed": 1}]}

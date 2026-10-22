@@ -1,0 +1,144 @@
+server:
+  port: 8009
+
+spring:
+  application:
+    name: KnowEngine
+  servlet:
+    multipart:
+      enabled: true
+      max-file-size: 100MB
+      max-request-size: 100MB
+  datasource:
+    type: com.alibaba.druid.pool.DruidDataSource
+    url: jdbc:mysql://127.0.0.1:3306/know_engine?rewriteBatchedStatements=true
+    username: root
+    password: ${DB_PASSWORD:change-me}
+    driver-class-name: com.mysql.cj.jdbc.Driver
+    # druid:
+    initial-size: 5
+    min-idle: 5
+    max-active: 20
+    max-wait: 60000
+    time-between-eviction-runs-millis: 60000
+    min-evictable-idle-time-millis: 300000
+    validation-query: SELECT 1
+    test-while-idle: true
+    test-on-borrow: false
+    test-on-return: false
+    pool-prepared-statements: true
+    max-pool-prepared-statement-per-connection-size: 20
+    filters: stat,wall
+    connection-properties: druid.stat.mergeSql=true;druid.stat.slowSqlMillis=5000
+    stat-view-servlet:
+      enabled: true
+      url-pattern: /druid/*
+      login-username: admin
+      login-password: ${DRUID_LOGIN_PASSWORD:change-me}
+  data:
+    redis:
+      host: localhost
+      port: 6379
+      password:
+      ssl:
+        enabled: false
+  redis:
+    redisson:
+      config: |
+        singleServerConfig:
+          idleConnectionTimeout: 10000
+          connectTimeout: 10000
+          timeout: 3000
+          retryAttempts: 3
+          retryInterval: 1500
+          password: null
+          subscriptionsPerConnection: 5
+          clientName: null
+          address: "redis://localhost:6379"
+          subscriptionConnectionMinimumIdleSize: 1
+          subscriptionConnectionPoolSize: 50
+          connectionMinimumIdleSize: 24
+          connectionPoolSize: 64
+          database: 0
+          dnsMonitoringInterval: 5000
+        threads: 16
+        nettyThreads: 32
+        codec: !<org.redisson.codec.JsonJacksonCodec> {}
+        transportMode: "NIO"
+
+# MyBatis-Plus 配置
+mybatis-plus:
+  configuration:
+    log-impl: org.apache.ibatis.logging.stdout.StdOutImpl
+  mapper-locations: classpath*:/mapper/**/*.xml
+
+# 通义 DashScope API Key（兼容 OpenAI 接口），请填入你自己的密钥
+dashscope:
+  apiKey: ${DASHSCOPE_API_KEY:change-me}
+
+langchain4j:
+  open-ai:
+    chat-model:
+      api-key: ${dashscope.apiKey}
+      model-name: qwen3.8-flash
+      base-url: https://llm-sub61wawz909ccd3.cn-beijing.maas.aliyuncs.com/compatible-mode/v1
+      log-requests: true
+      log-responses: true
+    streaming-chat-model:
+      api-key: ${dashscope.apiKey}
+      model-name: qwen3.8-flash
+      base-url: https://llm-sub61wawz909ccd3.cn-beijing.maas.aliyuncs.com/compatible-mode/v1
+      log-requests: true
+      log-responses: true
+
+elasticsearch:
+  host: http://127.0.0.1:9200
+  base-url: https://llm-sub61wawz909ccd3.cn-beijing.maas.aliyuncs.com/compatible-mode/v1
+  model-name: text-embedding-v4
+  api-key: ${dashscope.apiKey}
+  dimensions: 1024
+
+# MinIO 两个端口不要混用：
+#   --address          S3 API 端口，Java SDK / 预签名 URL 必须走这个
+#   --console-address  控制台 Web UI，只能浏览器打开，不能给 MinioClient 用
+# 启动命令：.\minio.exe server "D:\soft\minio\data" --address "127.0.0.1:9090" --console-address "127.0.0.1:9000"
+# http://127.0.0.1:9000/browser 可访问Web控制台
+minio:
+  url: http://127.0.0.1:9090
+  accessKey: ${MINIO_ACCESS_KEY:minioadmin} # 默认是这个,可以不改
+  secretKey: ${MINIO_SECRET_KEY:minioadmin} # 默认是这个,可以不改
+  bucketName: know-engine # 默认是这个,可以不改
+  endpoint: http://127.0.0.1:9090 # 必须指向 --address（S3 API），不是控制台端口
+
+# 文件解析服务配置
+file:
+  parse:
+    api:
+      url: http://localhost:8000 # 文档解析接口地址，记得改成你自己的
+
+# 图片处理（多图注入）
+rag:
+  contextual:
+    # Anthropic Contextual Retrieval：入库时给每个正文块生成 50~100 字上下文前缀
+    enabled: true
+    # 喂给模型的文档全长上限（字符）
+    max-document-chars: 20000
+    # 生成的前缀最多保留多少字符
+    max-prefix-chars: 200
+  figure:
+    # 单轮最多注入几张图；明确多图对比时可调到 3
+    max-images: 2
+    # 单轮图片 token 总预算（按 28px patch 预估）
+    max-image-tokens: 2000
+
+# 阶段结构化日志（RAG BadCase 归因）：评测/排查时保持开启，线上可置 false
+know-engine:
+  stage-log:
+    enabled: true
+# Jev-Style 0.8B 意图判定 sidecar
+tjev:
+  intent:
+    enabled: false
+    url: http://127.0.0.1:8010/decide
+    timeout-ms: 800
+    confidence-threshold: 0.7

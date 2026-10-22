@@ -3,7 +3,7 @@ package know.engine.chat.service;
 import know.engine.ai.config.AiModelConfig;
 import know.engine.ai.constant.PromptResources;
 import know.engine.ai.service.CommonChatService;
-import know.engine.ai.service.IntentRecognitionService;
+import know.engine.ai.service.IntentRouterService;
 import know.engine.ai.service.RagChatService;
 import know.engine.ai.prompt.PromptService;
 import know.engine.ai.service.TitleSummaryService;
@@ -75,7 +75,7 @@ public class ChatService {
     private CommonChatService commonChatService;
 
     @Autowired
-    private IntentRecognitionService intentRecognitionService;
+    private IntentRouterService intentRouterService;
 
     @Autowired
     private TitleSummaryService titleSummaryService;
@@ -211,7 +211,7 @@ public class ChatService {
         Flux<String> progressFlux = Flux.just("[PROGRESS]:正在识别您的意图...");
 
         // 4. 将阻塞式意图识别包装成 Mono，并放到 boundedElastic 线程池执行
-        Mono<IntentRecognitionResult> intentMono = Mono.fromCallable(() -> intentRecognitionService.chat(finalConversationId, content));
+        Mono<IntentRecognitionResult> intentMono = Mono.fromCallable(() -> intentRouterService.recognize(finalConversationId, content));
         intentMono = intentMono.subscribeOn(Schedulers.boundedElastic());
 
         // 5. 在意图识别完成后，会回调此处，根据意图识别的结果 选择普通聊天或 RAG
